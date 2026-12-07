@@ -84,7 +84,11 @@
         <button onclick="switchView('cartoes')" id="btnViewCartoes" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 transition whitespace-nowrap">Cartões</button>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="analyzeWithGemini()" id="btnGeminiAnalyze" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-semibold shadow-sm transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"/></svg>
+          <span>Analisar no Gemini</span>
+        </button>
         <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-sm transition">
           <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
           <span>Importar Excel</span>
@@ -725,6 +729,75 @@
       a.click();
     };
 
+    function buildGeminiReportPrompt() {
+      normalizeAppData();
+      const yObj = ensureYear(currentYear);
+      const lines = [];
+
+      lines.push(`Analise meu planejamento financeiro pessoal de ${currentYear} (estamos em ${MONTHS_FULL[currentMonth]}/${currentYear}).`);
+      lines.push(`Quero saber: quais meses vou estar mais tranquilo de caixa, quais meses estão mais apertados, onde os cartões pesam mais e o que devo priorizar.`);
+      lines.push("");
+      lines.push(`=== RESUMO MÊS A MÊS (${currentYear}) ===`);
+
+      MONTHS.forEach((mName, mIdx) => {
+        const inc = Number(yObj.income[mIdx] || 0) + getMonthExtrasTotal(yObj, mIdx);
+        const fixo = yObj.accounts.filter(a => a.type === "FIXO").reduce((s, a) => s + Number(a.values[mIdx] || 0), 0);
+        const varTotal = yObj.accounts.filter(a => a.type !== "FIXO").reduce((s, a) => s + Number(a.values[mIdx] || 0), 0);
+        const saldo = inc - (fixo + varTotal);
+        lines.push(`${mName}: Renda ${fmtBRL(inc)} | Fixas ${fmtBRL(fixo)} | Cartões/Var ${fmtBRL(varTotal)} | Saldo Livre ${fmtBRL(saldo)}`);
+      });
+
+      const pendingCur = yObj.accounts
+        .filter(a => Number(a.values[currentMonth] || 0) > 0 && !a.paid[currentMonth])
+        .map(a => `${a.name} (dia ${a.due}: ${fmtBRL(a.values[currentMonth])})`);
+
+      lines.push("");
+      lines.push(`=== PENDENTES EM ${MONTHS_FULL[currentMonth]}/${currentYear} ===`);
+      lines.push(pendingCur.length ? pendingCur.join("; ") : "Nenhuma conta pendente neste mês.");
+
+      const entries = buildCardInstallmentEntries();
+      const now = new Date();
+      const curCycle = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const futureEntries = entries.filter(e => e.cycleKey >= curCycle);
+
+      if (futureEntries.length) {
+        lines.push("");
+        lines.push("=== PREVISÃO DO CADERNO DE CARTÕES (CONSULTA) ===");
+        const byCycle = new Map();
+        futureEntries.forEach(e => {
+          byCycle.set(e.cycleKey, (byCycle.get(e.cycleKey) || 0) + e.amount);
+        });
+        [...byCycle.keys()].sort().forEach(ck => {
+          lines.push(`${ck}: ${fmtBRL(byCycle.get(ck))}`);
+        });
+      }
+
+      return lines.join("\n");
+    }
+
+    window.analyzeWithGemini = async () => {
+      const report = buildGeminiReportPrompt();
+      const btn = document.getElementById("btnGeminiAnalyze");
+      const origHtml = btn ? btn.innerHTML : "";
+
+      try {
+        await navigator.clipboard.writeText(report);
+        if (btn) {
+          btn.innerHTML = `<span>Resumo copiado! Abrindo Gemini...</span>`;
+          setTimeout(() => { btn.innerHTML = origHtml; }, 3500);
+        }
+      } catch (e) {
+        const ta = document.createElement("textarea");
+        ta.value = report;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+
+      window.open("https://gemini.google.com/app", "_blank", "noopener");
+    };
+
     document.getElementById("excelInput").addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -984,7 +1057,6 @@
       return list.reduce((acc, item) => acc + Number(item.value || 0), 0);
     }
 
-    // KPIs continuam usando EXCLUSIVAMENTE as contas da Visão Mensal / Matriz Anual
     function renderKPIs() {
       const yObj = ensureYear(currentYear);
       const baseInc = Number(yObj.income[currentMonth] || 0);
@@ -1345,7 +1417,6 @@
       }
 
       const closeD = Math.min(28, Math.max(1, parseInt(closingDay, 10) || 1));
-      // Se comprou no dia do fechamento ou depois dele, entra na fatura do mês seguinte
       let invoiceMonthIndex = (year * 12 + monthIdx) + (day >= closeD ? 1 : 0) + installmentOffset;
       const invYear = Math.floor(invoiceMonthIndex / 12);
       const invMonth = ((invoiceMonthIndex % 12) + 12) % 12;
@@ -1508,7 +1579,6 @@
       const now = new Date();
       const currentCycleKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
-      // Resumo por cartão (fatura prevista no ciclo atual e total futuro)
       const gridEl = document.getElementById("cardsSummaryGrid");
       gridEl.innerHTML = cards.length ? cards.map(c => {
         const cardEntries = entries.filter(e => e.cardId === c.id);
@@ -1542,7 +1612,6 @@
         `;
       }).join("") : `<div class="col-span-full bg-white rounded-2xl p-6 text-center text-xs text-slate-500 border border-slate-200">Nenhum cartão cadastrado ainda. Clique em <strong>+ Cadastrar Cartão</strong> para começar.</div>`;
 
-      // Agrupar previsão por ciclo (mês/ano) a partir do mês atual
       const filteredEntries = selectedCardFilter === "ALL"
         ? entries
         : entries.filter(e => e.cardId === selectedCardFilter);
@@ -1588,7 +1657,6 @@
         }).join("");
       }
 
-      // Histórico de compras anotadas
       const cardMap = Object.fromEntries(cards.map(c => [c.id, c]));
       const purchases = selectedCardFilter === "ALL"
         ? appData.cardsTracker.purchases
