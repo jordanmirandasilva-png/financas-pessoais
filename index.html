@@ -214,7 +214,7 @@
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3">
           <h2 class="font-bold text-sm text-slate-800">Lançar Compra Parcelada no Cartão</h2>
-          <p class="text-xs text-slate-500">O sistema soma automaticamente o valor da parcela nas faturas dos próximos meses.</p>
+          <p class="text-xs text-slate-500">O sistema soma automaticamente o valor da parcela nas faturas dos próximos meses ativos.</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cartão</label>
@@ -430,6 +430,15 @@
         <input type="checkbox" id="editModalReplicate" class="w-4 h-4 accent-blue-600 rounded" />
       </div>
 
+      <div class="bg-amber-50/80 border border-amber-200/80 rounded-xl p-3 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <label for="editModalClosedFrom" class="text-xs font-bold text-amber-900">Encerrar a partir de (mantém meses anteriores)</label>
+          <button type="button" onclick="document.getElementById('editModalClosedFrom').value=''" class="text-[11px] font-semibold text-amber-700 hover:underline">Limpar</button>
+        </div>
+        <input type="month" id="editModalClosedFrom" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900" />
+        <p class="text-[11px] text-amber-800/90">Ex: se cancelou o cartão para o mês seguinte, escolha o mês em que ele deixa de aparecer.</p>
+      </div>
+
       <div class="flex gap-2 pt-1">
         <button onclick="deleteAccountPrompt()" class="px-3 py-2.5 rounded-xl bg-red-50 text-red-600 text-xs font-bold hover:bg-red-100">Excluir</button>
         <button onclick="saveCellEdit()" class="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800">Salvar Alterações</button>
@@ -641,6 +650,11 @@
         Object.values(appData.years).forEach(y => {
           if (!y.extras) y.extras = {};
           if (!y.extraExpenses) y.extraExpenses = {};
+          if (Array.isArray(y.accounts)) {
+            y.accounts.forEach(acc => {
+              if (acc.closedFrom === undefined) acc.closedFrom = "";
+            });
+          }
         });
       }
     }
@@ -658,6 +672,20 @@
     let chartInstance = null;
 
     const fmtBRL = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+    function periodKey(yearStr, monthIdx) {
+      return `${yearStr}-${String(monthIdx + 1).padStart(2, "0")}`;
+    }
+
+    function isAccountActiveInPeriod(acc, yearStr, monthIdx) {
+      if (!acc || !acc.closedFrom) return true;
+      return periodKey(yearStr, monthIdx) < acc.closedFrom;
+    }
+
+    function getAccountEffectiveValue(acc, yearStr, monthIdx) {
+      if (!isAccountActiveInPeriod(acc, yearStr, monthIdx)) return 0;
+      return Number(acc.values[monthIdx] || 0);
+    }
 
     function formatCardLabel(card) {
       if (!card) return "Cartão removido";
@@ -683,12 +711,14 @@
           extras: {},
           extraExpenses: {},
           installments: [],
-          accounts: prev ? prev.accounts.map(a => ({
-            ...a,
-            id: "acc_" + Math.random().toString(36).slice(2, 8),
-            values: a.type === "FIXO" ? Array(12).fill(a.values[11] || a.values[0] || 0) : Array(12).fill(0),
-            paid: Array(12).fill(false)
-          })) : []
+          accounts: prev ? prev.accounts
+            .filter(a => isAccountActiveInPeriod(a, year, 0))
+            .map(a => ({
+              ...a,
+              id: "acc_" + Math.random().toString(36).slice(2, 8),
+              values: a.type === "FIXO" ? Array(12).fill(a.values[11] || a.values[0] || 0) : Array(12).fill(0),
+              paid: Array(12).fill(false)
+            })) : []
         };
       }
       if (!appData.years[year].extras) appData.years[year].extras = {};
@@ -811,15 +841,15 @@
 
       MONTHS.forEach((mName, mIdx) => {
         const inc = Number(yObj.income[mIdx] || 0) + getMonthExtrasTotal(yObj, mIdx);
-        const fixo = yObj.accounts.filter(a => a.type === "FIXO").reduce((s, a) => s + Number(a.values[mIdx] || 0), 0);
-        const varTotal = yObj.accounts.filter(a => a.type !== "FIXO").reduce((s, a) => s + Number(a.values[mIdx] || 0), 0) + getMonthExtraExpensesTotal(yObj, mIdx);
+        const fixo = yObj.accounts.filter(a => a.type === "FIXO").reduce((s, a) => s + getAccountEffectiveValue(a, currentYear, mIdx), 0);
+        const varTotal = yObj.accounts.filter(a => a.type !== "FIXO").reduce((s, a) => s + getAccountEffectiveValue(a, currentYear, mIdx), 0) + getMonthExtraExpensesTotal(yObj, mIdx);
         const saldo = inc - (fixo + varTotal);
         lines.push(`${mName}: Renda ${fmtBRL(inc)} | Fixas ${fmtBRL(fixo)} | Cartões/Var ${fmtBRL(varTotal)} | Saldo Livre ${fmtBRL(saldo)}`);
       });
 
       const pendingCur = yObj.accounts
-        .filter(a => Number(a.values[currentMonth] || 0) > 0 && !a.paid[currentMonth])
-        .map(a => `${a.name} (dia ${a.due}: ${fmtBRL(a.values[currentMonth])})`);
+        .filter(a => getAccountEffectiveValue(a, currentYear, currentMonth) > 0 && !a.paid[currentMonth])
+        .map(a => `${a.name} (dia ${a.due}: ${fmtBRL(getAccountEffectiveValue(a, currentYear, currentMonth))})`);
 
       lines.push("");
       lines.push(`=== PENDENTES EM ${MONTHS_FULL[currentMonth]}/${currentYear} ===`);
@@ -926,7 +956,8 @@
               type: section,
               due: parseInt(r[vencCol]) || 10,
               values: vals,
-              paid
+              paid,
+              closedFrom: ""
             });
           }
 
@@ -1037,7 +1068,8 @@
       const dueSoon = [];
 
       yObj.accounts.forEach(acc => {
-        const val = Number(acc.values[currentMonth] || 0);
+        if (!isAccountActiveInPeriod(acc, currentYear, currentMonth)) return;
+        const val = getAccountEffectiveValue(acc, currentYear, currentMonth);
         const isPaid = !!acc.paid[currentMonth];
         if (val > 0 && !isPaid) {
           if (acc.due < today) {
@@ -1134,7 +1166,8 @@
       let pendingSum = 0;
 
       yObj.accounts.forEach(acc => {
-        const val = Number(acc.values[currentMonth] || 0);
+        if (!isAccountActiveInPeriod(acc, currentYear, currentMonth)) return;
+        const val = getAccountEffectiveValue(acc, currentYear, currentMonth);
         const isPaid = !!acc.paid[currentMonth];
         if (acc.type === "FIXO") {
           totalFixo += val;
@@ -1195,7 +1228,8 @@
     }
 
     function renderAccountRow(acc) {
-      const val = Number(acc.values[currentMonth] || 0);
+      if (!isAccountActiveInPeriod(acc, currentYear, currentMonth)) return "";
+      const val = getAccountEffectiveValue(acc, currentYear, currentMonth);
       const isPaid = !!acc.paid[currentMonth];
 
       if (statusFilter === "pending" && (isPaid || val <= 0)) return "";
@@ -1254,9 +1288,10 @@
       document.getElementById("editModalType").value = acc.type || "VARIAVEL";
       document.getElementById("editModalDue").value = acc.due || 10;
       document.getElementById("editModalSub").textContent = `${MONTHS_FULL[currentMonth]} / ${currentYear}`;
-      document.getElementById("editModalValue").value = acc.values[currentMonth] || "";
+      document.getElementById("editModalValue").value = getAccountEffectiveValue(acc, currentYear, currentMonth) || "";
       document.getElementById("editModalPaid").checked = !!acc.paid[currentMonth];
       document.getElementById("editModalReplicate").checked = false;
+      document.getElementById("editModalClosedFrom").value = acc.closedFrom || "";
       openModal("editCellModal");
     };
 
@@ -1273,16 +1308,23 @@
       const val = parseFloat(document.getElementById("editModalValue").value) || 0;
       const paid = document.getElementById("editModalPaid").checked;
       const rep = document.getElementById("editModalReplicate").checked;
+      const closedFrom = document.getElementById("editModalClosedFrom").value || "";
 
       acc.name = newName;
       acc.type = newType;
       acc.due = newDue;
-      acc.values[currentMonth] = Number(val.toFixed(2));
-      acc.paid[currentMonth] = paid;
+      acc.closedFrom = closedFrom;
+
+      if (isAccountActiveInPeriod(acc, currentYear, currentMonth)) {
+        acc.values[currentMonth] = Number(val.toFixed(2));
+        acc.paid[currentMonth] = paid;
+      }
 
       if (rep) {
         for (let m = currentMonth + 1; m < 12; m++) {
-          acc.values[m] = Number(val.toFixed(2));
+          if (isAccountActiveInPeriod(acc, currentYear, m)) {
+            acc.values[m] = Number(val.toFixed(2));
+          }
         }
       }
       closeModal("editCellModal");
@@ -1291,9 +1333,34 @@
     };
 
     window.deleteAccountPrompt = async () => {
-      if (!confirm("Deseja remover esta conta/cartão de todo o ano " + currentYear + "?")) return;
       const yObj = ensureYear(currentYear);
-      yObj.accounts = yObj.accounts.filter(a => a.id !== editingAccountId);
+      const acc = yObj.accounts.find(a => a.id === editingAccountId);
+      if (!acc) return;
+
+      const nextMonthIdx = currentMonth + 1;
+      const defaultStopPeriod = nextMonthIdx < 12
+        ? periodKey(currentYear, nextMonthIdx)
+        : periodKey(String(Number(currentYear) + 1), 0);
+
+      const stopChoice = prompt(
+        `Como deseja remover "${acc.name}"?\n\n` +
+        `• Digite "${defaultStopPeriod}" (ou outro AAAA-MM) para encerrar a partir desse mês e MANTER o histórico anterior intacto.\n` +
+        `• Digite APAGAR para excluir completamente deste ano.`,
+        defaultStopPeriod
+      );
+
+      if (stopChoice === null) return;
+      const trimmed = stopChoice.trim();
+
+      if (trimmed.toUpperCase() === "APAGAR") {
+        yObj.accounts = yObj.accounts.filter(a => a.id !== editingAccountId);
+      } else if (/^\d{4}-\d{2}$/.test(trimmed)) {
+        acc.closedFrom = trimmed;
+      } else {
+        alert("Formato não reconhecido. Use AAAA-MM (ex: 2027-01) ou APAGAR.");
+        return;
+      }
+
       closeModal("editCellModal");
       await persistData();
       renderAll();
@@ -1317,7 +1384,7 @@
       const yObj = ensureYear(currentYear);
       yObj.accounts.push({
         id: "acc_" + Math.random().toString(36).slice(2, 8),
-        name, type, due, values, paid: Array(12).fill(false)
+        name, type, due, values, paid: Array(12).fill(false), closedFrom: ""
       });
 
       document.getElementById("newAccName").value = "";
@@ -1352,7 +1419,9 @@
       if (!confirm(`Copiar os valores de ${MONTHS_FULL[currentMonth - 1]} para ${MONTHS_FULL[currentMonth]}?`)) return;
       const yObj = ensureYear(currentYear);
       yObj.accounts.forEach(acc => {
-        acc.values[currentMonth] = acc.values[currentMonth - 1] || 0;
+        if (isAccountActiveInPeriod(acc, currentYear, currentMonth)) {
+          acc.values[currentMonth] = getAccountEffectiveValue(acc, currentYear, currentMonth - 1) || 0;
+        }
       });
       await persistData();
       renderAll();
@@ -1371,20 +1440,29 @@
 
       let rowsHtml = "";
       const renderGroup = (title, type) => {
-        const list = [...yObj.accounts].filter(a => a.type === type).sort((a, b) => (a.due || 99) - (b.due || 99));
+        const list = [...yObj.accounts]
+          .filter(a => a.type === type && MONTHS.some((_, mIdx) => isAccountActiveInPeriod(a, currentYear, mIdx) || Number(a.values[mIdx] || 0) > 0))
+          .sort((a, b) => (a.due || 99) - (b.due || 99));
         rowsHtml += `<tr class="bg-slate-100 font-bold text-slate-700"><td colspan="15" class="px-3 py-1.5 text-[11px] uppercase tracking-wider">${title}</td></tr>`;
         list.forEach(acc => {
-          const rowSum = acc.values.reduce((a, b) => a + Number(b || 0), 0);
+          const rowSum = acc.values.reduce((sum, _, mIdx) => sum + getAccountEffectiveValue(acc, currentYear, mIdx), 0);
           rowsHtml += `
             <tr class="hover:bg-slate-50">
               <td onclick="openEditCellModal('${acc.id}')" class="px-3 py-2 font-semibold text-slate-800 sticky left-0 bg-white border-r border-slate-100 whitespace-nowrap cursor-pointer hover:text-emerald-700">${acc.name}</td>
               <td onclick="openEditCellModal('${acc.id}')" class="px-2 py-2 text-center text-slate-500 cursor-pointer">${acc.due}</td>
-              ${acc.values.map((v, mIdx) => `
-                <td onclick="currentMonth=${mIdx};openEditCellModal('${acc.id}')"
-                    class="px-2.5 py-2 text-right cursor-pointer whitespace-nowrap ${acc.paid[mIdx] && v > 0 ? "text-emerald-700 bg-emerald-50/40 font-medium" : "text-slate-700"}">
-                  ${v > 0 ? Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "-"}
-                </td>
-              `).join("")}
+              ${acc.values.map((_, mIdx) => {
+                const active = isAccountActiveInPeriod(acc, currentYear, mIdx);
+                const v = getAccountEffectiveValue(acc, currentYear, mIdx);
+                return `
+                  <td onclick="currentMonth=${mIdx};openEditCellModal('${acc.id}')"
+                      class="px-2.5 py-2 text-right cursor-pointer whitespace-nowrap ${
+                        !active ? "text-slate-300 bg-slate-50/70" :
+                        (acc.paid[mIdx] && v > 0 ? "text-emerald-700 bg-emerald-50/40 font-medium" : "text-slate-700")
+                      }">
+                    ${!active ? "—" : (v > 0 ? Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "-")}
+                  </td>
+                `;
+              }).join("")}
               <td class="px-3 py-2 text-right font-bold text-slate-900 bg-slate-50 whitespace-nowrap">${fmtBRL(rowSum)}</td>
             </tr>
           `;
@@ -1396,7 +1474,7 @@
 
       const saldoCols = MONTHS.map((_, m) => {
         const inc = (yObj.income[m] || 0) + getMonthExtrasTotal(yObj, m);
-        const exp = yObj.accounts.reduce((s, a) => s + Number(a.values[m] || 0), 0) + getMonthExtraExpensesTotal(yObj, m);
+        const exp = yObj.accounts.reduce((s, a) => s + getAccountEffectiveValue(a, currentYear, m), 0) + getMonthExtraExpensesTotal(yObj, m);
         const diff = inc - exp;
         return `<td class="px-2.5 py-2.5 text-right font-extrabold whitespace-nowrap ${diff >= 0 ? "text-emerald-600" : "text-red-600"}">${fmtBRL(diff)}</td>`;
       }).join("");
@@ -1413,7 +1491,7 @@
 
     function renderParcelasAndExtras() {
       const yObj = ensureYear(currentYear);
-      const cards = yObj.accounts.filter(a => a.type !== "FIXO");
+      const cards = yObj.accounts.filter(a => a.type !== "FIXO" && isAccountActiveInPeriod(a, currentYear, currentMonth));
       document.getElementById("instCardSelect").innerHTML = cards.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
 
       const incTotal = getMonthExtrasTotal(yObj, currentMonth);
@@ -1463,7 +1541,7 @@
       const acc = yObj.accounts.find(a => a.id === cardId);
       for (let i = 0; i < count; i++) {
         const targetMonth = currentMonth + i;
-        if (targetMonth < 12) {
+        if (targetMonth < 12 && isAccountActiveInPeriod(acc, currentYear, targetMonth)) {
           acc.values[targetMonth] = Number((Number(acc.values[targetMonth] || 0) + val).toFixed(2));
         }
       }
@@ -1799,8 +1877,8 @@
     function renderChart() {
       const yObj = ensureYear(currentYear);
       document.getElementById("chartYearLabel").textContent = currentYear;
-      const fixData = MONTHS.map((_, m) => yObj.accounts.filter(a => a.type === "FIXO").reduce((s, a) => s + Number(a.values[m] || 0), 0));
-      const varData = MONTHS.map((_, m) => yObj.accounts.filter(a => a.type !== "FIXO").reduce((s, a) => s + Number(a.values[m] || 0), 0) + getMonthExtraExpensesTotal(yObj, m));
+      const fixData = MONTHS.map((_, m) => yObj.accounts.filter(a => a.type === "FIXO").reduce((s, a) => s + getAccountEffectiveValue(a, currentYear, m), 0));
+      const varData = MONTHS.map((_, m) => yObj.accounts.filter(a => a.type !== "FIXO").reduce((s, a) => s + getAccountEffectiveValue(a, currentYear, m), 0) + getMonthExtraExpensesTotal(yObj, m));
       const incData = MONTHS.map((_, m) => (yObj.income[m] || 0) + getMonthExtrasTotal(yObj, m));
 
       const ctx = document.getElementById("annualChart").getContext("2d");
