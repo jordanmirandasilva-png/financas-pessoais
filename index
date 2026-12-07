@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Controle Financeiro Pessoal | Jordan</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; -webkit-tap-highlight-color: transparent; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .tab-active { background-color: #0f172a; color: #ffffff; }
+    input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  </style>
+</head>
+<body class="pb-24">
+
+  <!-- TOP HEADER -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400 font-bold text-lg">
+          R$
+        </div>
+        <div>
+          <h1 class="text-base font-bold leading-tight tracking-tight">Finanças Pessoais</h1>
+          <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+            <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+            <span id="syncStatusText">Modo Local (Configure Firebase)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <select id="yearSelect" class="bg-slate-800 border border-slate-700 text-white text-sm font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <option value="2024">2024</option>
+          <option value="2025">2025</option>
+          <option value="2026" selected>2026</option>
+          <option value="2027">2027</option>
+        </select>
+        <button onclick="openConfigModal()" title="Configurar Firebase & Backup" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- MONTH CAROUSEL -->
+    <div id="monthStrip" class="max-w-6xl mx-auto px-3 pb-2.5 flex gap-1.5 overflow-x-auto no-scrollbar"></div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 pt-4 space-y-4">
+
+    <!-- QUICK ACTION BAR -->
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="inline-flex rounded-xl bg-slate-200/80 p-1">
+        <button onclick="switchView('mensal')" id="btnViewMensal" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition tab-active">Visão Mensal</button>
+        <button onclick="switchView('anual')" id="btnViewAnual" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 transition">Matriz Anual</button>
+        <button onclick="switchView('parcelas')" id="btnViewParcelas" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 transition">Parcelas & Extras</button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-sm transition">
+          <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+          <span>Importar Excel</span>
+          <input type="file" id="excelInput" accept=".xlsx,.xls" class="hidden" />
+        </label>
+        <button onclick="openAddAccountModal()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition">
+          <span>+ Nova Conta</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- KPI CARDS -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <!-- Renda -->
+      <div onclick="openIncomeModal()" class="cursor-pointer bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm hover:border-emerald-400 transition relative group">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Renda Total</span>
+          <span class="text-[10px] bg-emerald-50 text-emerald-700 font-semibold px-1.5 py-0.5 rounded">Editar</span>
+        </div>
+        <div id="kpiRenda" class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1">R$ 0,00</div>
+        <div id="kpiRendaSub" class="text-[11px] text-slate-500 mt-0.5">Fixa: R$ 0,00 | Extras: R$ 0,00</div>
+      </div>
+
+      <!-- Total Fixo -->
+      <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Contas Fixas</span>
+          <span id="kpiFixoPct" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">0%</span>
+        </div>
+        <div id="kpiFixo" class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1">R$ 0,00</div>
+        <div id="kpiFixoStatus" class="text-[11px] text-slate-500 mt-0.5">0 de 0 pagas</div>
+      </div>
+
+      <!-- Total Variavel / Cartoes -->
+      <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Cartões / Variável</span>
+          <span id="kpiVarPct" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700">0%</span>
+        </div>
+        <div id="kpiVar" class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1">R$ 0,00</div>
+        <div id="kpiVarStatus" class="text-[11px] text-slate-500 mt-0.5">0 de 0 pagas</div>
+      </div>
+
+      <!-- Saldo Livre -->
+      <div id="kpiSaldoCard" class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Saldo Livre</span>
+          <span id="kpiTotalDespesasBadge" class="text-[10px] font-semibold text-slate-500">Gasto: R$ 0</span>
+        </div>
+        <div id="kpiSaldo" class="text-lg sm:text-xl font-extrabold text-emerald-600 mt-1">R$ 0,00</div>
+        <div id="kpiFaltaPagar" class="text-[11px] text-slate-500 mt-0.5">Falta pagar: R$ 0,00</div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: VISÃO MENSAL -->
+    <section id="viewMensal" class="space-y-4">
+      <div class="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+        <div class="flex items-center gap-1.5">
+          <button onclick="setStatusFilter('all')" id="fltAll" class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-white">Todas</button>
+          <button onclick="setStatusFilter('pending')" id="fltPending" class="px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600">Pendentes</button>
+          <button onclick="setStatusFilter('paid')" id="fltPaid" class="px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600">Pagas</button>
+        </div>
+        <button onclick="replicatePrevMonth()" class="text-xs font-semibold text-blue-600 hover:underline whitespace-nowrap">
+          Copiar valores do mês anterior
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- COLUNA FIXAS -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+              <h2 class="font-bold text-sm text-slate-800">Contas Fixas</h2>
+            </div>
+            <span id="subTotalFixo" class="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full">R$ 0,00</span>
+          </div>
+          <div id="listFixas" class="divide-y divide-slate-100"></div>
+        </div>
+
+        <!-- COLUNA VARIÁVEIS / CARTÕES -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
+              <h2 class="font-bold text-sm text-slate-800">Cartões & Variáveis</h2>
+            </div>
+            <span id="subTotalVar" class="text-xs font-bold text-purple-700 bg-purple-50 px-2.5 py-0.5 rounded-full">R$ 0,00</span>
+          </div>
+          <div id="listVariaveis" class="divide-y divide-slate-100"></div>
+        </div>
+      </div>
+
+      <!-- Mini Chart Card -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Evolução Anual: Renda vs Despesas (<span id="chartYearLabel">2026</span>)</h3>
+        <div class="h-52">
+          <canvas id="annualChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: MATRIZ ANUAL -->
+    <section id="viewAnual" class="hidden">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h2 class="font-bold text-sm text-slate-800">Visão Consolidada do Ano (Estilo Planilha)</h2>
+            <p class="text-[11px] text-slate-500">Toque em qualquer célula para editar o valor diretamente</p>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead id="matrixHead" class="bg-slate-900 text-white"></thead>
+            <tbody id="matrixBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: PARCELAMENTOS & EXTRAS / TERCEIROS -->
+    <section id="viewParcelas" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+          <h2 class="font-bold text-sm text-slate-800">Lançar Compra Parcelada no Cartão</h2>
+          <p class="text-xs text-slate-500">O sistema soma automaticamente o valor da parcela nas faturas dos próximos meses.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cartão</label>
+              <select id="instCardSelect" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Descrição</label>
+              <input type="text" id="instDesc" placeholder="Ex: Pneu carro / Tênis" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Valor da Parcela (R$)</label>
+              <input type="number" step="0.01" id="instValue" placeholder="150.00" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Qtd. Parcelas (a partir do mês atual)</label>
+              <input type="number" min="1" max="36" id="instCount" value="3" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+            </div>
+          </div>
+          <button onclick="addInstallmentPlan()" class="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition">
+            Projetar Parcelas nos Próximos Meses
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+          <h2 class="font-bold text-sm text-slate-800">Entradas Extras & Reembolsos (Terceiros)</h2>
+          <p class="text-xs text-slate-500">Para registrar valores avulsos (ex: acerto Iago, Jhenny, bônus) sem sujar a tabela principal.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input type="text" id="extraDesc" placeholder="Ex: Acerto Iago" class="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+            <input type="number" step="0.01" id="extraVal" placeholder="Valor (R$)" class="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+          </div>
+          <button onclick="addExtraIncome()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+            + Adicionar Entrada no Mês Atual
+          </button>
+          <div id="extrasList" class="divide-y divide-slate-100 pt-2"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: EDITAR VALOR DO MÊS -->
+  <div id="editCellModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 id="editModalTitle" class="font-bold text-base text-slate-900">Conta</h3>
+          <p id="editModalSub" class="text-xs text-slate-500">Mês / Ano</p>
+        </div>
+        <button onclick="closeModal('editCellModal')" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Valor (R$)</label>
+        <input type="number" step="0.01" id="editModalValue" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-lg font-bold text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+      </div>
+      <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl">
+        <span class="text-xs font-semibold text-slate-700">Status do Pagamento</span>
+        <label class="inline-flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" id="editModalPaid" class="w-4 h-4 accent-emerald-600 rounded" />
+          <span class="text-xs font-bold text-emerald-700">Pago</span>
+        </label>
+      </div>
+      <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl">
+        <span class="text-xs font-semibold text-slate-700">Replicar este valor para os próximos meses do ano?</span>
+        <input type="checkbox" id="editModalReplicate" class="w-4 h-4 accent-blue-600 rounded" />
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button onclick="deleteAccountPrompt()" class="px-3 py-2.5 rounded-xl bg-red-50 text-red-600 text-xs font-bold hover:bg-red-100">Excluir Conta</button>
+        <button onclick="saveCellEdit()" class="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800">Salvar Alteração</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVA CONTA -->
+  <div id="addAccountModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3.5 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-900">Cadastrar Nova Conta</h3>
+        <button onclick="closeModal('addAccountModal')" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Nome da Conta / Cartão</label>
+        <input type="text" id="newAccName" placeholder="Ex: Internet Vivo / Cartão XP" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Categoria</label>
+          <select id="newAccType" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+            <option value="FIXO">Fixa</option>
+            <option value="VARIAVEL">Cartão / Variável</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Dia Vencimento</label>
+          <input type="number" min="1" max="31" id="newAccDue" value="10" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Valor Inicial (R$)</label>
+        <input type="number" step="0.01" id="newAccVal" placeholder="0.00" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+      </div>
+      <label class="flex items-center gap-2 text-xs text-slate-700 font-medium">
+        <input type="checkbox" id="newAccRepeat" checked class="w-4 h-4 accent-emerald-600 rounded" />
+        Repetir automaticamente até Dezembro
+      </label>
+      <button onclick="createNewAccount()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+        Adicionar Conta
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: RENDA -->
+  <div id="incomeModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-900">Renda Base do Mês</h3>
+        <button onclick="closeModal('incomeModal')" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Valor Renda Fixa / Pró-labore (R$)</label>
+        <input type="number" step="0.01" id="incomeInputVal" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-lg font-bold" />
+      </div>
+      <label class="flex items-center gap-2 text-xs text-slate-700 font-medium">
+        <input type="checkbox" id="incomeRepeatAll" class="w-4 h-4 accent-emerald-600 rounded" />
+        Aplicar este valor para todos os meses deste ano
+      </label>
+      <button onclick="saveIncome()" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Salvar Renda</button>
+    </div>
+  </div>
+
+  <!-- MODAL: FIREBASE CONFIG -->
+  <div id="configModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3.5 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-900">Sincronização na Nuvem (Firebase)</h3>
+        <button onclick="closeModal('configModal')" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        Cole abaixo o objeto <strong>firebaseConfig</strong> do seu projeto (o mesmo que você já usa nos seus outros sistemas). Os dados ficam salvos na coleção isolada <code class="bg-slate-100 px-1 rounded">pessoal_financas</code> e sincronizam automaticamente entre seu celular e PC.
+      </p>
+      <textarea id="firebaseConfigInput" rows="6" placeholder='{
+  "apiKey": "AIzaSy...",
+  "authDomain": "seu-projeto.firebaseapp.com",
+  "projectId": "seu-projeto",
+  "storageBucket": "seu-projeto.appspot.com",
+  "messagingSenderId": "123456",
+  "appId": "1:123456:web:abc"
+}' class="w-full rounded-xl border border-slate-300 p-3 text-xs font-mono bg-slate-50"></textarea>
+      <div class="flex gap-2">
+        <button onclick="exportBackupJSON()" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Baixar Backup JSON</button>
+        <button onclick="saveFirebaseConfig()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Conectar & Sincronizar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FIREBASE SDK & APP LOGIC -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+    const MONTHS_FULL = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
+
+    const DEFAULT_DATA = {
+      years: {
+        "2026": {
+          income: Array(12).fill(6000),
+          extras: {},
+          installments: [],
+          accounts: [
+            { id: "acc_1", name: "CLARO", type: "FIXO", due: 1, values: [70,73.59,73.59,73.59,70,70,70,80.26,80.26,70,70,70], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_2", name: "CONDOMÍNIO", type: "FIXO", due: 1, values: [474,474,474,474,474,474,497.7,497.7,497,474,474,474], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_3", name: "ESCOLA", type: "FIXO", due: 5, values: [884.71,955.49,955.49,955.49,955.49,955.49,955.49,955.49,955.49,955.49,955.49,955.49], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_4", name: "PLANO DE SAÚDE", type: "FIXO", due: 5, values: [174.82,174.82,174.82,174.82,174.82,174.82,174.82,169,166.68,166.68,174.82,174.82], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_5", name: "APARTAMENTO", type: "FIXO", due: 6, values: [875.5,871.73,869.42,867.53,865.26,875.5,875.5,875.5,875.5,875.5,875.5,875.5], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_6", name: "ESTACIONAMENTO", type: "FIXO", due: 9, values: [100,100,100,100,100,100,100,100,100,100,100,100], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_7", name: "EMPRÉSTIMO", type: "FIXO", due: 9, values: [232,231,230.76,230.38,229.9,232,232,232,232,232,232,232], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_8", name: "AZUL", type: "VARIAVEL", due: 6, values: [94.77,580.88,614,569.21,465.98,422.9,349.28,10.38,0,0,0,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_9", name: "MULTIPLO BLACK", type: "VARIAVEL", due: 6, values: [0,0,0,0,0,0,711.82,207.05,237.45,535.35,275.95,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_10", name: "SICOOB", type: "VARIAVEL", due: 7, values: [49,0,0,0,0,0,0,0,0,145,0,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_11", name: "PERSONALITÉ 3910", type: "VARIAVEL", due: 9, values: [752.22,894.79,263.52,187.01,43.52,0,0,0,0,0,0,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_12", name: "BLACK", type: "VARIAVEL", due: 9, values: [428.11,273.5,511.79,599.67,630.78,0,610.69,307.31,497.64,712.99,452.3,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_13", name: "BRADESCO", type: "VARIAVEL", due: 10, values: [277.79,80.37,40,237,0,0,0,0,0,0,0,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_14", name: "MERCADO PAGO", type: "VARIAVEL", due: 13, values: [229.33,291.76,188,394.19,291.28,0,153.27,0,0,0,74.18,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_15", name: "C6", type: "VARIAVEL", due: 15, values: [660.05,467.97,327.99,246.35,538.52,0,752.17,360.84,0,0,834.71,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_16", name: "BLACK 4097", type: "VARIAVEL", due: 20, values: [543.83,1133.27,878.72,1640,0,0,0,1059.51,552.64,518.53,996.08,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_17", name: "NUBANK", type: "VARIAVEL", due: 27, values: [214.83,210.77,453.84,308.52,404.47,0,249.54,39.48,1276.6,243.21,0,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_18", name: "PLATINUM 6899", type: "VARIAVEL", due: 28, values: [456.52,0,0,189.21,106.05,0,86.55,134.76,0,0,113.55,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] },
+            { id: "acc_19", name: "PLATINUM 7772", type: "VARIAVEL", due: 28, values: [349.15,96,96,302,0,0,50,0,0,0,0,0], paid: [true,true,true,true,true,true,true,true,true,true,true,false] }
+          ]
+        }
+      }
+    };
+
+    let appData = JSON.parse(localStorage.getItem("jordan_financas_v1")) || DEFAULT_DATA;
+    let currentYear = "2026";
+    let currentMonth = new Date().getMonth();
+    let currentView = "mensal";
+    let statusFilter = "all";
+    let editingAccountId = null;
+    let db = null;
+    let unsubFirestore = null;
+    let chartInstance = null;
+
+    const fmtBRL = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+    function ensureYear(year) {
+      if (!appData.years[year]) {
+        const prev = appData.years[String(Number(year) - 1)];
+        appData.years[year] = {
+          income: prev ? [...prev.income] : Array(12).fill(6000),
+          extras: {},
+          installments: [],
+          accounts: prev ? prev.accounts.map(a => ({
+            ...a,
+            id: "acc_" + Math.random().toString(36).slice(2, 8),
+            values: a.type === "FIXO" ? Array(12).fill(a.values[11] || a.values[0] || 0) : Array(12).fill(0),
+            paid: Array(12).fill(false)
+          })) : []
+        };
+      }
+      return appData.years[year];
+    }
+
+    async function persistData() {
+      localStorage.setItem("jordan_financas_v1", JSON.stringify(appData));
+      if (db) {
+        try {
+          setSyncStatus("syncing", "Salvando na nuvem...");
+          await setDoc(doc(db, "pessoal_financas", "jordan_principal"), {
+            payload: JSON.stringify(appData),
+            updatedAt: new Date().toISOString()
+          });
+          setSyncStatus("online", "Sincronizado (Firebase)");
+        } catch (err) {
+          console.error(err);
+          setSyncStatus("error", "Erro ao sincronizar");
+        }
+      }
+    }
+
+    function setSyncStatus(state, text) {
+      const dot = document.getElementById("syncDot");
+      const label = document.getElementById("syncStatusText");
+      label.textContent = text;
+      dot.className = "w-2 h-2 rounded-full inline-block " + (
+        state === "online" ? "bg-emerald-400" :
+        state === "syncing" ? "bg-blue-400 animate-ping" :
+        state === "error" ? "bg-red-500" : "bg-amber-400"
+      );
+    }
+
+    function initFirebaseFromStorage() {
+      const raw = localStorage.getItem("jordan_firebase_cfg");
+      if (!raw) return;
+      try {
+        const cfg = JSON.parse(raw);
+        document.getElementById("firebaseConfigInput").value = JSON.stringify(cfg, null, 2);
+        const app = initializeApp(cfg);
+        db = getFirestore(app);
+        setSyncStatus("syncing", "Conectando...");
+        if (unsubFirestore) unsubFirestore();
+        unsubFirestore = onSnapshot(doc(db, "pessoal_financas", "jordan_principal"), (snap) => {
+          if (snap.exists() && snap.data().payload) {
+            appData = JSON.parse(snap.data().payload);
+            localStorage.setItem("jordan_financas_v1", JSON.stringify(appData));
+            renderAll();
+          } else {
+            persistData();
+          }
+          setSyncStatus("online", "Sincronizado (Firebase)");
+        }, (err) => {
+          console.error(err);
+          setSyncStatus("error", "Falha de permissão Firestore");
+        });
+      } catch (e) {
+        console.error(e);
+        setSyncStatus("error", "Configuração inválida");
+      }
+    }
+
+    window.saveFirebaseConfig = () => {
+      const raw = document.getElementById("firebaseConfigInput").value.trim();
+      try {
+        const parsed = JSON.parse(raw);
+        localStorage.setItem("jordan_firebase_cfg", JSON.stringify(parsed));
+        closeModal("configModal");
+        initFirebaseFromStorage();
+      } catch (e) {
+        alert("JSON inválido! Verifique se colou o objeto firebaseConfig corretamente (com aspas nas chaves).");
+      }
+    };
+
+    window.exportBackupJSON = () => {
+      const blob = new Blob([JSON.stringify(appData, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `backup_financas_jordan_${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+    };
+
+    document.getElementById("excelInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (evt) => {
+        const wb = XLSX.read(evt.target.result, { type: "binary" });
+        let importedYears = 0;
+
+        wb.SheetNames.forEach(sheetName => {
+          const cleanYear = sheetName.trim();
+          if (!/^20\d{2}$/.test(cleanYear)) return;
+
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: null });
+          let headerRowIdx = rows.findIndex(r => r && r.some(c => String(c || "").toUpperCase().includes("CONTAS")));
+          if (headerRowIdx === -1) return;
+
+          const header = rows[headerRowIdx].map(c => String(c || "").trim().toUpperCase());
+          const colMap = {};
+          MONTHS_FULL.forEach((mName, mIdx) => {
+            const cIdx = header.findIndex(h => h === mName);
+            if (cIdx !== -1) colMap[mIdx] = cIdx;
+          });
+          const vencCol = header.findIndex(h => h.includes("VENC"));
+
+          const yearObj = { income: Array(12).fill(0), extras: {}, installments: [], accounts: [] };
+          let section = "FIXO";
+
+          for (let i = headerRowIdx + 1; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r) continue;
+            const name = String(r[0] || "").trim();
+            if (!name) continue;
+            const upper = name.toUpperCase();
+
+            if (upper.includes("TOTAL FIXO")) { section = "VARIAVEL"; continue; }
+            if (upper.includes("TOTAL VARI") || upper === "TOTAL") { continue; }
+            if (upper === "RENDA") {
+              for (let m = 0; m < 12; m++) {
+                const val = colMap[m] !== undefined ? parseFloat(r[colMap[m]]) : 0;
+                yearObj.income[m] = isNaN(val) ? 0 : val;
+              }
+              break;
+            }
+
+            const vals = Array(12).fill(0);
+            const paid = Array(12).fill(false);
+            for (let m = 0; m < 12; m++) {
+              const rawVal = colMap[m] !== undefined ? parseFloat(r[colMap[m]]) : 0;
+              vals[m] = isNaN(rawVal) ? 0 : Number(rawVal.toFixed(2));
+              if (Number(cleanYear) < 2026 && vals[m] > 0) paid[m] = true;
+            }
+
+            yearObj.accounts.push({
+              id: "acc_" + Math.random().toString(36).slice(2, 8),
+              name,
+              type: section,
+              due: parseInt(r[vencCol]) || 10,
+              values: vals,
+              paid
+            });
+          }
+
+          appData.years[cleanYear] = yearObj;
+          importedYears++;
+        });
+
+        if (importedYears > 0) {
+          await persistData();
+          renderAll();
+          alert(`Sucesso! ${importedYears} aba(s) anuais importadas da planilha.`);
+        } else {
+          alert("Não encontrei abas anuais (2024, 2025, 2026) no formato esperado.");
+        }
+      };
+      reader.readAsBinaryString(file);
+    });
+
+    function renderMonthStrip() {
+      const strip = document.getElementById("monthStrip");
+      strip.innerHTML = MONTHS.map((m, idx) => {
+        const active = idx === currentMonth;
+        return `<button onclick="selectMonth(${idx})" class="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
+          active ? "bg-emerald-500 text-slate-950 shadow" : "bg-slate-800/80 text-slate-300 hover:bg-slate-700"
+        }">${m}</button>`;
+      }).join("");
+    }
+
+    window.selectMonth = (m) => {
+      currentMonth = m;
+      renderAll();
+    };
+
+    document.getElementById("yearSelect").addEventListener("change", (e) => {
+      currentYear = e.target.value;
+      ensureYear(currentYear);
+      renderAll();
+    });
+
+    window.switchView = (view) => {
+      currentView = view;
+      ["mensal", "anual", "parcelas"].forEach(v => {
+        document.getElementById("view" + v.charAt(0).toUpperCase() + v.slice(1)).classList.toggle("hidden", v !== view);
+        const btn = document.getElementById("btnView" + v.charAt(0).toUpperCase() + v.slice(1));
+        btn.className = v === view
+          ? "px-3.5 py-1.5 rounded-lg text-xs font-semibold transition tab-active"
+          : "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 transition";
+      });
+      renderAll();
+    };
+
+    window.setStatusFilter = (flt) => {
+      statusFilter = flt;
+      ["all", "pending", "paid"].forEach(f => {
+        const el = document.getElementById("flt" + f.charAt(0).toUpperCase() + f.slice(1));
+        el.className = f === flt
+          ? "px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-white"
+          : "px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600";
+      });
+      renderMonthlyLists();
+    };
+
+    function getMonthExtrasTotal(yearObj, m) {
+      const list = yearObj.extras[m] || [];
+      return list.reduce((acc, item) => acc + Number(item.value || 0), 0);
+    }
+
+    function renderKPIs() {
+      const yObj = ensureYear(currentYear);
+      const baseInc = Number(yObj.income[currentMonth] || 0);
+      const extInc = getMonthExtrasTotal(yObj, currentMonth);
+      const totalInc = baseInc + extInc;
+
+      let totalFixo = 0, paidFixoCount = 0, activeFixoCount = 0;
+      let totalVar = 0, paidVarCount = 0, activeVarCount = 0;
+      let pendingSum = 0;
+
+      yObj.accounts.forEach(acc => {
+        const val = Number(acc.values[currentMonth] || 0);
+        const isPaid = !!acc.paid[currentMonth];
+        if (acc.type === "FIXO") {
+          totalFixo += val;
+          if (val > 0) {
+            activeFixoCount++;
+            if (isPaid) paidFixoCount++; else pendingSum += val;
+          }
+        } else {
+          totalVar += val;
+          if (val > 0) {
+            activeVarCount++;
+            if (isPaid) paidVarCount++; else pendingSum += val;
+          }
+        }
+      });
+
+      const totalExpenses = totalFixo + totalVar;
+      const saldo = totalInc - totalExpenses;
+
+      document.getElementById("kpiRenda").textContent = fmtBRL(totalInc);
+      document.getElementById("kpiRendaSub").textContent = `Fixa: ${fmtBRL(baseInc)} | Extras: ${fmtBRL(extInc)}`;
+
+      document.getElementById("kpiFixo").textContent = fmtBRL(totalFixo);
+      document.getElementById("kpiFixoPct").textContent = totalInc > 0 ? Math.round((totalFixo / totalInc) * 100) + "%" : "0%";
+      document.getElementById("kpiFixoStatus").textContent = `${paidFixoCount} de ${activeFixoCount} pagas`;
+
+      document.getElementById("kpiVar").textContent = fmtBRL(totalVar);
+      document.getElementById("kpiVarPct").textContent = totalInc > 0 ? Math.round((totalVar / totalInc) * 100) + "%" : "0%";
+      document.getElementById("kpiVarStatus").textContent = `${paidVarCount} de ${activeVarCount} pagas`;
+
+      const saldoEl = document.getElementById("kpiSaldo");
+      saldoEl.textContent = fmtBRL(saldo);
+      saldoEl.className = "text-lg sm:text-xl font-extrabold mt-1 " + (saldo >= 0 ? "text-emerald-600" : "text-red-600");
+      document.getElementById("kpiTotalDespesasBadge").textContent = `Gasto: ${fmtBRL(totalExpenses)}`;
+      document.getElementById("kpiFaltaPagar").textContent = `Falta pagar: ${fmtBRL(pendingSum)}`;
+
+      document.getElementById("subTotalFixo").textContent = fmtBRL(totalFixo);
+      document.getElementById("subTotalVar").textContent = fmtBRL(totalVar);
+    }
+
+    function getDueBadge(dueDay, isPaid, val) {
+      if (val <= 0) return `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-400 font-medium">Sem fatura</span>`;
+      if (isPaid) return `<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">Pago</span>`;
+
+      const now = new Date();
+      const isCurrentPeriod = String(now.getFullYear()) === currentYear && now.getMonth() === currentMonth;
+      if (isCurrentPeriod) {
+        const today = now.getDate();
+        if (dueDay < today) return `<span class="text-[10px] px-2 py-0.5 rounded-full bg-red-50 text-red-600 font-bold">Atrasado (Dia ${dueDay})</span>`;
+        if (dueDay === today) return `<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">Vence hoje</span>`;
+        if (dueDay - today <= 4) return `<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-semibold">Vence dia ${dueDay}</span>`;
+      }
+      return `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">Venc. dia ${dueDay}</span>`;
+    }
+
+    function renderAccountRow(acc) {
+      const val = Number(acc.values[currentMonth] || 0);
+      const isPaid = !!acc.paid[currentMonth];
+
+      if (statusFilter === "pending" && (isPaid || val <= 0)) return "";
+      if (statusFilter === "paid" && (!isPaid || val <= 0)) return "";
+
+      return `
+        <div class="px-4 py-3 flex items-center justify-between gap-2 hover:bg-slate-50/90 transition ${isPaid && val > 0 ? "opacity-75" : ""}">
+          <div class="flex items-center gap-3 min-w-0">
+            <button onclick="togglePaid('${acc.id}')" title="Marcar como Pago/Pendente"
+              class="w-6 h-6 rounded-lg border flex-shrink-0 flex items-center justify-center transition ${
+                isPaid && val > 0
+                  ? "bg-emerald-500 border-emerald-500 text-white"
+                  : "border-slate-300 bg-white hover:border-emerald-500 text-transparent"
+              }">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+            </button>
+            <div onclick="openEditCellModal('${acc.id}')" class="cursor-pointer min-w-0">
+              <div class="font-semibold text-xs sm:text-sm text-slate-800 truncate ${isPaid && val > 0 ? "line-through text-slate-400" : ""}">${acc.name}</div>
+              <div class="mt-0.5">${getDueBadge(acc.due, isPaid, val)}</div>
+            </div>
+          </div>
+          <button onclick="openEditCellModal('${acc.id}')" class="text-right font-bold text-xs sm:text-sm px-2.5 py-1.5 rounded-lg hover:bg-slate-200/60 transition ${
+            val > 0 ? "text-slate-900" : "text-slate-400"
+          }">
+            ${fmtBRL(val)}
+          </button>
+        </div>
+      `;
+    }
+
+    function renderMonthlyLists() {
+      const yObj = ensureYear(currentYear);
+      const sorted = [...yObj.accounts].sort((a, b) => (a.due || 99) - (b.due || 99));
+      const fixasHtml = sorted.filter(a => a.type === "FIXO").map(renderAccountRow).join("");
+      const varHtml = sorted.filter(a => a.type !== "FIXO").map(renderAccountRow).join("");
+
+      document.getElementById("listFixas").innerHTML = fixasHtml || `<div class="p-6 text-center text-xs text-slate-400">Nenhuma conta neste filtro.</div>`;
+      document.getElementById("listVariaveis").innerHTML = varHtml || `<div class="p-6 text-center text-xs text-slate-400">Nenhuma conta neste filtro.</div>`;
+    }
+
+    window.togglePaid = async (accId) => {
+      const yObj = ensureYear(currentYear);
+      const acc = yObj.accounts.find(a => a.id === accId);
+      if (!acc) return;
+      acc.paid[currentMonth] = !acc.paid[currentMonth];
+      await persistData();
+      renderAll();
+    };
+
+    window.openEditCellModal = (accId) => {
+      editingAccountId = accId;
+      const yObj = ensureYear(currentYear);
+      const acc = yObj.accounts.find(a => a.id === accId);
+      if (!acc) return;
+      document.getElementById("editModalTitle").textContent = acc.name;
+      document.getElementById("editModalSub").textContent = `${MONTHS_FULL[currentMonth]} / ${currentYear} • Vencimento dia ${acc.due}`;
+      document.getElementById("editModalValue").value = acc.values[currentMonth] || "";
+      document.getElementById("editModalPaid").checked = !!acc.paid[currentMonth];
+      document.getElementById("editModalReplicate").checked = false;
+      openModal("editCellModal");
+      setTimeout(() => document.getElementById("editModalValue").focus(), 80);
+    };
+
+    window.saveCellEdit = async () => {
+      const yObj = ensureYear(currentYear);
+      const acc = yObj.accounts.find(a => a.id === editingAccountId);
+      if (!acc) return;
+      const val = parseFloat(document.getElementById("editModalValue").value) || 0;
+      const paid = document.getElementById("editModalPaid").checked;
+      const rep = document.getElementById("editModalReplicate").checked;
+
+      acc.values[currentMonth] = Number(val.toFixed(2));
+      acc.paid[currentMonth] = paid;
+
+      if (rep) {
+        for (let m = currentMonth + 1; m < 12; m++) {
+          acc.values[m] = Number(val.toFixed(2));
+        }
+      }
+      closeModal("editCellModal");
+      await persistData();
+      renderAll();
+    };
+
+    window.deleteAccountPrompt = async () => {
+      if (!confirm("Deseja remover esta conta de todo o ano " + currentYear + "?")) return;
+      const yObj = ensureYear(currentYear);
+      yObj.accounts = yObj.accounts.filter(a => a.id !== editingAccountId);
+      closeModal("editCellModal");
+      await persistData();
+      renderAll();
+    };
+
+    window.openAddAccountModal = () => openModal("addAccountModal");
+
+    window.createNewAccount = async () => {
+      const name = document.getElementById("newAccName").value.trim().toUpperCase();
+      if (!name) return alert("Informe o nome da conta.");
+      const type = document.getElementById("newAccType").value;
+      const due = parseInt(document.getElementById("newAccDue").value) || 10;
+      const val = parseFloat(document.getElementById("newAccVal").value) || 0;
+      const repeat = document.getElementById("newAccRepeat").checked;
+
+      const values = Array(12).fill(0);
+      for (let m = currentMonth; m < (repeat ? 12 : currentMonth + 1); m++) {
+        values[m] = Number(val.toFixed(2));
+      }
+
+      const yObj = ensureYear(currentYear);
+      yObj.accounts.push({
+        id: "acc_" + Math.random().toString(36).slice(2, 8),
+        name, type, due, values, paid: Array(12).fill(false)
+      });
+
+      document.getElementById("newAccName").value = "";
+      document.getElementById("newAccVal").value = "";
+      closeModal("addAccountModal");
+      await persistData();
+      renderAll();
+    };
+
+    window.openIncomeModal = () => {
+      const yObj = ensureYear(currentYear);
+      document.getElementById("incomeInputVal").value = yObj.income[currentMonth] || 0;
+      document.getElementById("incomeRepeatAll").checked = false;
+      openModal("incomeModal");
+    };
+
+    window.saveIncome = async () => {
+      const yObj = ensureYear(currentYear);
+      const val = parseFloat(document.getElementById("incomeInputVal").value) || 0;
+      if (document.getElementById("incomeRepeatAll").checked) {
+        yObj.income = Array(12).fill(val);
+      } else {
+        yObj.income[currentMonth] = val;
+      }
+      closeModal("incomeModal");
+      await persistData();
+      renderAll();
+    };
+
+    window.replicatePrevMonth = async () => {
+      if (currentMonth === 0) return alert("Você já está em Janeiro.");
+      if (!confirm(`Copiar os valores de ${MONTHS_FULL[currentMonth - 1]} para ${MONTHS_FULL[currentMonth]}?`)) return;
+      const yObj = ensureYear(currentYear);
+      yObj.accounts.forEach(acc => {
+        acc.values[currentMonth] = acc.values[currentMonth - 1] || 0;
+      });
+      await persistData();
+      renderAll();
+    };
+
+    function renderAnnualMatrix() {
+      const yObj = ensureYear(currentYear);
+      document.getElementById("matrixHead").innerHTML = `
+        <tr>
+          <th class="px-3 py-2.5 sticky left-0 bg-slate-900 z-10">Conta</th>
+          <th class="px-2 py-2.5 text-center">Venc</th>
+          ${MONTHS.map(m => `<th class="px-2.5 py-2.5 text-right">${m}</th>`).join("")}
+          <th class="px-3 py-2.5 text-right bg-slate-800">Total Ano</th>
+        </tr>
+      `;
+
+      let rowsHtml = "";
+      const renderGroup = (title, type) => {
+        const list = yObj.accounts.filter(a => a.type === type);
+        rowsHtml += `<tr class="bg-slate-100 font-bold text-slate-700"><td colspan="15" class="px-3 py-1.5 text-[11px] uppercase tracking-wider">${title}</td></tr>`;
+        list.forEach(acc => {
+          const rowSum = acc.values.reduce((a, b) => a + Number(b || 0), 0);
+          rowsHtml += `
+            <tr class="hover:bg-slate-50">
+              <td class="px-3 py-2 font-semibold text-slate-800 sticky left-0 bg-white border-r border-slate-100 whitespace-nowrap">${acc.name}</td>
+              <td class="px-2 py-2 text-center text-slate-500">${acc.due}</td>
+              ${acc.values.map((v, mIdx) => `
+                <td onclick="currentMonth=${mIdx};openEditCellModal('${acc.id}')"
+                    class="px-2.5 py-2 text-right cursor-pointer whitespace-nowrap ${acc.paid[mIdx] && v > 0 ? "text-emerald-700 bg-emerald-50/40 font-medium" : "text-slate-700"}">
+                  ${v > 0 ? Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "-"}
+                </td>
+              `).join("")}
+              <td class="px-3 py-2 text-right font-bold text-slate-900 bg-slate-50 whitespace-nowrap">${fmtBRL(rowSum)}</td>
+            </tr>
+          `;
+        });
+      };
+
+      renderGroup("Contas Fixas", "FIXO");
+      renderGroup("Cartões & Variáveis", "VARIAVEL");
+
+      const saldoCols = MONTHS.map((_, m) => {
+        const inc = (yObj.income[m] || 0) + getMonthExtrasTotal(yObj, m);
+        const exp = yObj.accounts.reduce((s, a) => s + Number(a.values[m] || 0), 0);
+        const diff = inc - exp;
+        return `<td class="px-2.5 py-2.5 text-right font-extrabold whitespace-nowrap ${diff >= 0 ? "text-emerald-600" : "text-red-600"}">${fmtBRL(diff)}</td>`;
+      }).join("");
+
+      rowsHtml += `
+        <tr class="bg-slate-900/5 border-t-2 border-slate-300">
+          <td colspan="2" class="px-3 py-2.5 font-extrabold text-slate-900 sticky left-0 bg-slate-100">SALDO LIVRE</td>
+          ${saldoCols}
+          <td class="px-3 py-2.5 text-right font-extrabold text-slate-900">-</td>
+        </tr>
+      `;
+      document.getElementById("matrixBody").innerHTML = rowsHtml;
+    }
+
+    function renderParcelasAndExtras() {
+      const yObj = ensureYear(currentYear);
+      const cards = yObj.accounts.filter(a => a.type !== "FIXO");
+      document.getElementById("instCardSelect").innerHTML = cards.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+
+      const extras = yObj.extras[currentMonth] || [];
+      document.getElementById("extrasList").innerHTML = extras.length
+        ? extras.map((ex, idx) => `
+          <div class="py-2 flex items-center justify-between text-xs">
+            <span class="font-medium text-slate-700">${ex.desc}</span>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-emerald-600">+ ${fmtBRL(ex.value)}</span>
+              <button onclick="removeExtra(${idx})" class="text-red-500 font-bold px-1">&times;</button>
+            </div>
+          </div>
+        `).join("")
+        : `<p class="text-xs text-slate-400 pt-2">Nenhuma entrada extra lançada em ${MONTHS_FULL[currentMonth]}.</p>`;
+    }
+
+    window.addInstallmentPlan = async () => {
+      const yObj = ensureYear(currentYear);
+      const cardId = document.getElementById("instCardSelect").value;
+      const desc = document.getElementById("instDesc").value.trim();
+      const val = parseFloat(document.getElementById("instValue").value) || 0;
+      const count = parseInt(document.getElementById("instCount").value) || 1;
+      if (!cardId || val <= 0) return alert("Selecione o cartão e informe um valor válido.");
+
+      const acc = yObj.accounts.find(a => a.id === cardId);
+      for (let i = 0; i < count; i++) {
+        const targetMonth = currentMonth + i;
+        if (targetMonth < 12) {
+          acc.values[targetMonth] = Number((Number(acc.values[targetMonth] || 0) + val).toFixed(2));
+        }
+      }
+      document.getElementById("instDesc").value = "";
+      document.getElementById("instValue").value = "";
+      await persistData();
+      renderAll();
+      alert(`Parcelas de ${fmtBRL(val)} somadas nas faturas de ${acc.name} a partir de ${MONTHS_FULL[currentMonth]}!`);
+    };
+
+    window.addExtraIncome = async () => {
+      const yObj = ensureYear(currentYear);
+      const desc = document.getElementById("extraDesc").value.trim() || "Entrada Extra";
+      const val = parseFloat(document.getElementById("extraVal").value) || 0;
+      if (val <= 0) return alert("Informe um valor válido.");
+      if (!yObj.extras[currentMonth]) yObj.extras[currentMonth] = [];
+      yObj.extras[currentMonth].push({ desc, value: val });
+      document.getElementById("extraDesc").value = "";
+      document.getElementById("extraVal").value = "";
+      await persistData();
+      renderAll();
+    };
+
+    window.removeExtra = async (idx) => {
+      const yObj = ensureYear(currentYear);
+      yObj.extras[currentMonth].splice(idx, 1);
+      await persistData();
+      renderAll();
+    };
+
+    function renderChart() {
+      const yObj = ensureYear(currentYear);
+      document.getElementById("chartYearLabel").textContent = currentYear;
+      const fixData = MONTHS.map((_, m) => yObj.accounts.filter(a => a.type === "FIXO").reduce((s, a) => s + Number(a.values[m] || 0), 0));
+      const varData = MONTHS.map((_, m) => yObj.accounts.filter(a => a.type !== "FIXO").reduce((s, a) => s + Number(a.values[m] || 0), 0));
+      const incData = MONTHS.map((_, m) => (yObj.income[m] || 0) + getMonthExtrasTotal(yObj, m));
+
+      const ctx = document.getElementById("annualChart").getContext("2d");
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: MONTHS,
+          datasets: [
+            { label: "Fixas", data: fixData, backgroundColor: "#3b82f6", borderRadius: 4, stack: "gastos" },
+            { label: "Cartões/Var", data: varData, backgroundColor: "#a855f7", borderRadius: 4, stack: "gastos" },
+            { label: "Renda Total", data: incData, type: "line", borderColor: "#10b981", backgroundColor: "#10b981", tension: 0.3, borderWidth: 2.5 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 11 } } } },
+          scales: { y: { beginAtZero: true, ticks: { font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
+        }
+      });
+    }
+
+    window.openModal = (id) => {
+      const el = document.getElementById(id);
+      el.classList.remove("hidden");
+      el.classList.add("flex");
+    };
+    window.closeModal = (id) => {
+      const el = document.getElementById(id);
+      el.classList.add("hidden");
+      el.classList.remove("flex");
+    };
+    window.openConfigModal = () => openModal("configModal");
+
+    function renderAll() {
+      renderMonthStrip();
+      renderKPIs();
+      if (currentView === "mensal") {
+        renderMonthlyLists();
+        renderChart();
+      } else if (currentView === "anual") {
+        renderAnnualMatrix();
+      } else {
+        renderParcelasAndExtras();
+      }
+    }
+
+    initFirebaseFromStorage();
+    renderAll();
+  </script>
+</body>
+</html>
